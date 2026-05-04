@@ -1,0 +1,21 @@
+{
+  "name": "Bunny Brain",
+  "description": "Entropic memory with half-life decay: memories fade across five tiers (ephemeral → daily → persistent → solid → core) and are purged or promoted based on weight — Open Brain that forgets like a human.",
+  "category": "recipes",
+  "author": {
+    "name": "TODO: Your Name",
+    "github": "TODO: your-github-username"
+  },
+  "version": "1.0.0",
+  "requires": {
+    "open_brain": true,
+    "services": ["OpenRouter (text-embedding-3-small)"],
+    "tools": ["Supabase CLI"]
+  },
+  "requires_primitives": ["deploy-edge-function", "rls"],
+  "tags": ["memory", "decay", "half-life", "embeddings", "vector-search", "pg-cron"],
+  "difficulty": "intermediate",
+  "estimated_time": "45 minutes",
+  "created": "2026-05-04",
+  "updated": "2026-05-04"
+}
