@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BunTask 🐰</title>
+<style>
+/* ── Reset & base ─────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'Georgia', serif; }
+
+/* ── Scene layers ─────────────────────────────────────────── */
+#scene {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  background: linear-gradient(180deg, #87ceeb 0%, #b8e0f7 50%, #d4f1c0 70%, #5a9e3a 100%);
+  overflow: hidden;
+}
+
+/* Sky cycles day→dusk→day slowly */
+@keyframes sky-cycle {
+  0%   { filter: hue-rotate(0deg) brightness(1); }
+  40%  { filter: hue-rotate(0deg) brightness(1); }
+  50%  { filter: hue-rotate(20deg) brightness(0.85); }
+  60%  { filter: hue-rotate(0deg) brightness(1); }
+  100% { filter: hue-rotate(0deg) brightness(1); }
+}
+#scene { animation: sky-cycle 300s linear infinite; }
+
+/* ── Sun ──────────────────────────────────────────────────── */
+#sun {
+  position: absolute;
+  top: 6vh; right: 12vw;
+  width: 80px; height: 80px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff9a0 30%, #ffd84d 70%, transparent 100%);
+  box-shadow: 0 0 60px 20px rgba(255,220,60,0.5);
+  animation: sun-drift 300s linear infinite;
+}
+@keyframes sun-drift {
+  0%   { transform: translate(0,0); }
+  50%  { transform: translate(-8vw, 2vh); }
+  100% { transform: translate(0,0); }
+}
+
+/* ── Clouds ───────────────────────────────────────────────── */
+.cloud {
+  position: absolute;
+  opacity: 0.88;
+  animation: cloud-drift linear infinite;
+}
+.cloud svg { display: block; }
+@keyframes cloud-drift {
+  from { transform: translateX(110vw); }
+  to   { transform: translateX(-40vw); }
+}
+
+/* ── Hills ────────────────────────────────────────────────── */
+#hills {
+  position: absolute;
+  bottom: 28vh;
+  left: 0; right: 0;
+  height: 20vh;
+  pointer-events: none;
+}
+
+/* ── Ground ───────────────────────────────────────────────── */
+#ground {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 30vh;
+  background: linear-gradient(180deg, #6ab83c 0%, #4a8c2a 40%, #3a6e1e 100%);
+  border-radius: 60% 60% 0 0 / 30px 30px 0 0;
+}
+
+/* grass tufts via repeating bg */
+#ground::before {
+  content: '';
+  position: absolute;
+  top: -8px; left: 0; right: 0; height: 20px;
+  background: radial-gradient(ellipse 6px 12px at 50% 100%, #7fd645 50%, transparent 55%);
+  background-size: 18px 16px;
+  background-position: 0 0;
+}
+
+/* ── Strawberries ─────────────────────────────────────────── */
+.strawberry {
+  position: absolute;
+  bottom: 28vh;
+  font-size: 22px;
+  transition: opacity 1s, transform 1s;
+  cursor: default;
+  user-select: none;
+  filter: drop-shadow(0 2px 2px rgba(0,0,0,0.2));
+  transform-origin: bottom center;
+}
+.strawberry.eaten { opacity: 0; transform: scale(0.1); }
+
+/* ── Bunny base ───────────────────────────────────────────── */
+.bunny-wrap {
+  position: absolute;
+  bottom: 28vh;
+  width: 64px;
+  transform-origin: bottom center;
+  transition: left 0.8s ease-in-out;
+  cursor: pointer;
+}
+
+/* ── Snared bunny (lying on side) ─────────────────────────── */
+.bunny-wrap.snared .bun-body-group {
+  transform-origin: center;
+  animation: snare-lie 0.3s ease-out forwards, snare-sigh 4s ease-in-out 1s infinite;
+}
+.bunny-wrap.snared .bun-ear-r { animation: ear-droop 0.5s ease-out 0.3s forwards; }
+.bunny-wrap.snared .bun-eye { animation: sad-eyes 0.5s ease-out 0.3s forwards; }
+
+@keyframes snare-lie {
+  from { transform: rotate(0deg) translateY(0); }
+  to   { transform: rotate(-80deg) translateY(8px); }
+}
+@keyframes snare-sigh {
+  0%, 100% { transform: rotate(-80deg) translateY(8px) scaleX(1); }
+  50%       { transform: rotate(-80deg) translateY(6px) scaleX(1.04); }
+}
+@keyframes ear-droop {
+  to { transform: rotate(60deg) translateY(4px); }
+}
+@keyframes sad-eyes {
+  to { transform: scaleY(0.3) translateY(2px); }
+}
+
+/* struggle wiggle — applied via JS class toggle */
+.bunny-wrap.snared.struggling .bun-body-group {
+  animation: snare-lie 0.3s ease-out forwards, snare-struggle 0.5s ease-in-out 3 !important;
+}
+@keyframes snare-struggle {
+  0%  { transform: rotate(-80deg) translateY(8px); }
+  25% { transform: rotate(-70deg) translateY(4px); }
+  50% { transform: rotate(-85deg) translateY(10px); }
+  75% { transform: rotate(-75deg) translateY(6px); }
+  100%{ transform: rotate(-80deg) translateY(8px); }
+}
+
+/* ── Freeing animation ────────────────────────────────────── */
+.bunny-wrap.freeing .bun-body-group {
+  animation: free-standup 0.8s cubic-bezier(.22,1,.36,1) forwards,
+             free-dance 0.6s ease-in-out 0.9s 3 alternate !important;
+}
+.bunny-wrap.freeing .snare-rope { animation: rope-fall 0.4s ease-in 0.3s forwards; }
+@keyframes free-standup {
+  0%   { transform: rotate(-80deg) translateY(8px); }
+  60%  { transform: rotate(10deg) translateY(-6px); }
+  100% { transform: rotate(0deg) translateY(0); }
+}
+@keyframes free-dance {
+  from { transform: rotate(-15deg) translateY(-4px) scaleX(0.9); }
+  to   { transform: rotate(15deg)  translateY(-8px) scaleX(1.1); }
+}
+@keyframes rope-fall {
+  to { opacity: 0; transform: translateY(20px); }
+}
+
+/* ── Free bunny hop ───────────────────────────────────────── */
+.bunny-wrap.free .bun-body-group {
+  animation: hop-bounce 0.4s ease-in-out infinite !important;
+}
+@keyframes hop-bounce {
+  0%, 100% { transform: translateY(0) scaleY(1) scaleX(1); }
+  40%       { transform: translateY(-14px) scaleY(1.1) scaleX(0.9); }
+  55%       { transform: translateY(-16px) scaleY(1.1) scaleX(0.9); }
+  70%       { transform: translateY(-2px) scaleY(0.9) scaleX(1.1); }
+}
+.bunny-wrap.free.munching .bun-body-group {
+  animation: munch-bob 0.35s ease-in-out infinite !important;
+}
+@keyframes munch-bob {
+  0%, 100% { transform: translateY(0); }
+  50%       { transform: translateY(-4px) rotate(5deg); }
+}
+.bunny-wrap.free.idle .bun-body-group {
+  animation: idle-breathe 2.5s ease-in-out infinite !important;
+}
+@keyframes idle-breathe {
+  0%, 100% { transform: scaleX(1) scaleY(1); }
+  50%       { transform: scaleX(1.03) scaleY(0.97); }
+}
+
+/* flip facing direction */
+.bunny-wrap.facing-left { transform: scaleX(-1); }
+
+/* ── UI Panel ─────────────────────────────────────────────── */
+#ui {
+  position: fixed;
+  top: 20px; left: 20px;
+  width: 300px;
+  background: rgba(255,255,255,0.88);
+  backdrop-filter: blur(12px);
+  border-radius: 18px;
+  padding: 18px 20px 16px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+  z-index: 100;
+  transition: opacity 0.5s, transform 0.5s;
+}
+#ui.hidden { opacity: 0; pointer-events: none; transform: translateY(-8px); }
+
+#ui h1 {
+  font-size: 1.4rem;
+  color: #3a6e1e;
+  margin-bottom: 2px;
+  letter-spacing: 0.02em;
+}
+#ui .tagline { font-size: 0.75rem; color: #888; margin-bottom: 14px; }
+
+.task-input-row {
+  display: flex; gap: 8px; margin-bottom: 14px;
+}
+#task-input {
+  flex: 1;
+  border: 2px solid #c5e8a0;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s;
+}
+#task-input:focus { border-color: #5a9e3a; }
+#add-btn {
+  background: #5a9e3a;
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+  white-space: nowrap;
+}
+#add-btn:hover { background: #4a8c2a; }
+#add-btn:active { transform: scale(0.96); }
+
+#task-list { list-style: none; max-height: 200px; overflow-y: auto; }
+#task-list::-webkit-scrollbar { width: 4px; }
+#task-list::-webkit-scrollbar-thumb { background: #c5e8a0; border-radius: 4px; }
+
+.task-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 4px;
+  border-bottom: 1px solid #f0f0f0;
+  font-size: 0.85rem;
+}
+.task-item:last-child { border-bottom: none; }
+.task-item.done .task-text { text-decoration: line-through; color: #aaa; }
+.task-text { flex: 1; }
+.done-btn {
+  background: transparent;
+  border: 2px solid #5a9e3a;
+  color: #5a9e3a;
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s, color 0.2s;
+}
+.done-btn:hover { background: #5a9e3a; color: #fff; }
+.task-item.done .done-btn { display: none; }
+.task-status-icon { font-size: 1rem; }
+
+#nudge {
+  font-size: 0.78rem;
+  color: #e07b3a;
+  margin-top: 8px;
+  min-height: 18px;
+  text-align: center;
+  transition: opacity 0.4s;
+}
+#nudge:empty { opacity: 0; }
+
+#counter {
+  font-size: 0.75rem;
+  color: #777;
+  margin-top: 10px;
+  text-align: center;
+}
+
+#hide-btn {
+  position: fixed;
+  bottom: 18px; right: 18px;
+  background: rgba(255,255,255,0.7);
+  border: 1.5px solid #ccc;
+  border-radius: 10px;
+  padding: 6px 14px;
+  font-size: 0.75rem;
+  cursor: pointer;
+  z-index: 100;
+  transition: opacity 0.5s, background 0.2s;
+}
+#hide-btn:hover { background: rgba(255,255,255,0.95); }
+#hide-btn.hidden { opacity: 0; pointer-events: none; }
+
+/* ── Reduced motion ───────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .bunny-wrap.free .bun-body-group { animation-duration: 1.2s !important; }
+  .bunny-wrap.freeing .bun-body-group { animation: free-standup 1.4s ease forwards !important; }
+  #scene { animation-duration: 900s; }
+  .cloud { animation-duration: 120s !important; }
+}
+</style>
+</head>
+<body>
+<div id="scene">
+  <div id="sun"></div>
+  <div id="clouds"></div>
+  <svg id="hills" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 120" preserveAspectRatio="none">
+    <ellipse cx="200" cy="120" rx="280" ry="90" fill="#7fc44a" opacity="0.5"/>
+    <ellipse cx="700" cy="120" rx="360" ry="110" fill="#6ab83c" opacity="0.45"/>
+    <ellipse cx="1250" cy="120" rx="300" ry="95" fill="#7fc44a" opacity="0.5"/>
+  </svg>
+  <div id="ground"></div>
+  <div id="strawberry-layer"></div>
+  <div id="bunny-layer"></div>
+</div>
+
+<!-- UI -->
+<div id="ui">
+  <h1>BunTask 🐰</h1>
+  <p class="tagline">A BunTask is a Done Task!</p>
+  <div class="task-input-row">
+    <input id="task-input" type="text" placeholder="What needs doing?" maxlength="60" autocomplete="off">
+    <button id="add-btn">+ Add</button>
+  </div>
+  <ul id="task-list"></ul>
+  <div id="nudge"></div>
+  <div id="counter"></div>
+</div>
+<button id="hide-btn" title="Press F to toggle UI">Hide UI [F]</button>
+
+<!-- SVG defs (reusable bunny shape) -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <defs>
+    <!-- Bunny symbol: centred 0,0, roughly 48×56px, feet at y=28 -->
+    <symbol id="bunny-sym" viewBox="-24 -56 48 60">
+      <!-- Body -->
+      <ellipse class="bun-body" cx="0" cy="0" rx="15" ry="14" fill="#f5efe8"/>
+      <!-- Head -->
+      <ellipse class="bun-head" cx="0" cy="-20" rx="12" ry="11" fill="#f5efe8"/>
+      <!-- Left ear (tall) -->
+      <ellipse class="bun-ear-l" cx="-6" cy="-40" rx="4" ry="13" fill="#f5efe8"/>
+      <ellipse cx="-6" cy="-40" rx="2" ry="10" fill="#f8c8c8"/>
+      <!-- Right ear -->
+      <ellipse class="bun-ear-r" cx="6" cy="-40" rx="4" ry="13" fill="#f5efe8" transform-origin="6px -28px"/>
+      <ellipse cx="6" cy="-40" rx="2" ry="10" fill="#f8c8c8" transform-origin="6px -28px"/>
+      <!-- Eyes -->
+      <circle class="bun-eye" cx="-5" cy="-22" r="2.5" fill="#333" transform-origin="-5px -22px"/>
+      <circle class="bun-eye" cx="5"  cy="-22" r="2.5" fill="#333" transform-origin="5px -22px"/>
+      <circle cx="-4" cy="-23" r="0.8" fill="#fff"/>
+      <circle cx="6"  cy="-23" r="0.8" fill="#fff"/>
+      <!-- Nose / cheeks -->
+      <ellipse cx="0" cy="-17" rx="2" ry="1.5" fill="#f0a0a0"/>
+      <circle cx="-7" cy="-18" r="3" fill="#fdd0d0" opacity="0.5"/>
+      <circle cx="7"  cy="-18" r="3" fill="#fdd0d0" opacity="0.5"/>
+      <!-- Tail -->
+      <circle cx="13" cy="4" r="5" fill="#fff"/>
+      <!-- Legs (simplified) -->
+      <ellipse cx="-7" cy="12" rx="5" ry="4" fill="#e8ddd0"/>
+      <ellipse cx="7"  cy="12" rx="5" ry="4" fill="#e8ddd0"/>
+    </symbol>
+  </defs>
+</svg>
+
+<script>
+// ── State ────────────────────────────────────────────────────
+const STORAGE_KEY = 'buntask.v1';
+let tasks = [];
+let bunnies = [];  // { id, el, state, x, targetX, timer, strawberryTarget }
+let strawberries = [];
+let uiVisible = true;
+let rafId = null;
+
+// ── Load / Save ──────────────────────────────────────────────
+function load() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) tasks = JSON.parse(raw);
+  } catch (e) { tasks = []; }
+}
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+}
+function genId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+// ── Cloud spawner ────────────────────────────────────────────
+const cloudLayer = document.getElementById('clouds');
+function makeCloud(initialX) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  svg.setAttribute('width', '160');
+  svg.setAttribute('height', '60');
+  svg.setAttribute('viewBox', '0 0 160 60');
+
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.setAttribute('fill', 'white');
+  g.setAttribute('opacity', (0.7 + Math.random() * 0.25).toFixed(2));
+
+  // Build a random cloud from 3-5 ellipses
+  const n = 3 + Math.floor(Math.random() * 3);
+  const baseY = 42;
+  const centers = [];
+  for (let i = 0; i < n; i++) {
+    const cx = 20 + (i / (n - 1)) * 120;
+    const cy = baseY - Math.random() * 18;
+    const rx = 22 + Math.random() * 18;
+    const ry = 14 + Math.random() * 10;
+    centers.push({ cx, cy, rx, ry });
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+    el.setAttribute('cx', cx); el.setAttribute('cy', cy);
+    el.setAttribute('rx', rx); el.setAttribute('ry', ry);
+    g.appendChild(el);
+  }
+  svg.appendChild(g);
+
+  const wrap = document.createElement('div');
+  wrap.className = 'cloud';
+  const topPct = 2 + Math.random() * 18;
+  const dur = 60 + Math.random() * 120;
+  const scale = 0.7 + Math.random() * 0.8;
+  wrap.style.cssText = `top:${topPct}vh; transform:translateX(${initialX}vw) scale(${scale}); animation-duration:${dur}s;`;
+  wrap.appendChild(svg);
+  cloudLayer.appendChild(wrap);
+
+  // restart when done
+  wrap.addEventListener('animationend', () => {
+    wrap.style.animationName = 'none';
+    requestAnimationFrame(() => {
+      wrap.style.transform = `translateX(110vw) scale(${scale})`;
+      wrap.style.top = `${2 + Math.random() * 18}vh`;
+      requestAnimationFrame(() => { wrap.style.animationName = 'cloud-drift'; });
+    });
+  });
+}
+
+function initClouds() {
+  for (let i = 0; i < 4; i++) makeCloud(-30 + i * 38);
+}
+
+// ── Strawberries ─────────────────────────────────────────────
+const berryLayer = document.getElementById('strawberry-layer');
+const MAX_BERRIES = 12;
+
+function spawnStrawberry() {
+  if (strawberries.filter(s => !s.eaten).length >= MAX_BERRIES) return;
+  const el = document.createElement('div');
+  el.className = 'strawberry';
+  const x = 5 + Math.random() * 88;
+  el.style.left = x + 'vw';
+  el.dataset.x = x;
+  berryLayer.appendChild(el);
+  el.textContent = Math.random() < 0.75 ? '🍓' : '🌸';
+  const obj = { el, x, eaten: false };
+  strawberries.push(obj);
+  return obj;
+}
+
+function eatStrawberry(obj) {
+  if (obj.eaten) return;
+  obj.eaten = true;
+  obj.el.classList.add('eaten');
+  setTimeout(() => {
+    obj.el.remove();
+    strawberries = strawberries.filter(s => s !== obj);
+    // respawn a replacement after a delay
+    setTimeout(spawnStrawberry, 8000 + Math.random() * 12000);
+  }, 1200);
+}
+
+function initStrawberries() {
+  for (let i = 0; i < 8; i++) spawnStrawberry();
+}
+
+// ── Bunny SVG builder ────────────────────────────────────────
+function buildBunny(id, task) {
+  const wrap = document.createElement('div');
+  wrap.className = 'bunny-wrap snared';
+  wrap.id = 'b-' + id;
+  wrap.title = task.text;
+
+  // random x in 10..88vw, avoid clustering
+  let x = 10 + Math.random() * 78;
+  wrap.style.left = x + 'vw';
+
+  // SVG
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '64');
+  svg.setAttribute('height', '72');
+  svg.setAttribute('viewBox', '-24 -56 48 60');
+  svg.setAttribute('overflow', 'visible');
+
+  // body group (everything animated as one)
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.className.baseVal = 'bun-body-group';
+
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '#bunny-sym');
+  g.appendChild(use);
+
+  // snare rope
+  const snareG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  snareG.className.baseVal = 'snare-rope';
+  // stake
+  const stake = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  stake.setAttribute('x', '-3'); stake.setAttribute('y', '14');
+  stake.setAttribute('width', '6'); stake.setAttribute('height', '16');
+  stake.setAttribute('rx', '2'); stake.setAttribute('fill', '#8B5E3C');
+  snareG.appendChild(stake);
+  // loop
+  const loop = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+  loop.setAttribute('cx', '0'); loop.setAttribute('cy', '16');
+  loop.setAttribute('rx', '7'); loop.setAttribute('ry', '4');
+  loop.setAttribute('fill', 'none');
+  loop.setAttribute('stroke', '#8B5E3C'); loop.setAttribute('stroke-width', '2.5');
+  snareG.appendChild(loop);
+  // rope from loop to leg
+  const rope = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  rope.setAttribute('x1', '-7'); rope.setAttribute('y1', '10');
+  rope.setAttribute('x2', '-7'); rope.setAttribute('y2', '16');
+  rope.setAttribute('stroke', '#8B5E3C'); rope.setAttribute('stroke-width', '1.8');
+  snareG.appendChild(rope);
+
+  g.appendChild(snareG);
+  svg.appendChild(g);
+  wrap.appendChild(svg);
+
+  document.getElementById('bunny-layer').appendChild(wrap);
+
+  // schedule periodic struggle
+  const struggleInterval = setInterval(() => {
+    if (!wrap.classList.contains('snared')) { clearInterval(struggleInterval); return; }
+    wrap.classList.add('struggling');
+    setTimeout(() => wrap.classList.remove('struggling'), 1700);
+  }, 6000 + Math.random() * 8000);
+
+  const bunObj = {
+    id, wrap,
+    x, targetX: x,
+    state: 'snared',  // snared | freeing | roaming | seeking | munching | idle
+    struggleInterval,
+    moveTimer: 0,
+    idleTimer: 0,
+    strawberryTarget: null,
+    facingLeft: false,
+  };
+  bunnies.push(bunObj);
+  return bunObj;
+}
+
+// ── Complete a task ──────────────────────────────────────────
+function completeTask(taskId) {
+  const task = tasks.find(t => t.id === taskId);
+  if (!task || task.done) return;
+
+  // nudge if only 1 pending and there's more than 1 pending
+  const pending = tasks.filter(t => !t.done);
+  if (pending.length === 1) {
+    showNudge("A BunTask needs friends! Add another task first 💕");
+    // allow it after 3s anyway
+    setTimeout(() => doComplete(taskId), 3200);
+    return;
+  }
+  doComplete(taskId);
+}
+
+function doComplete(taskId) {
+  const task = tasks.find(t => t.id === taskId);
+  if (!task || task.done) return;
+  task.done = true;
+  task.doneAt = Date.now();
+  save();
+  renderTaskList();
+
+  const bun = bunnies.find(b => b.id === taskId);
+  if (!bun) return;
+
+  clearInterval(bun.struggleInterval);
+  bun.state = 'freeing';
+  bun.wrap.classList.remove('snared', 'struggling');
+  bun.wrap.classList.add('freeing');
+
+  // after dance, transition to free
+  setTimeout(() => {
+    bun.wrap.classList.remove('freeing');
+    bun.wrap.classList.add('free');
+    bun.state = 'idle';
+    bun.idleTimer = Date.now() + 1500 + Math.random() * 2000;
+  }, 2900);
+}
+
+// ── Bunny AI loop ────────────────────────────────────────────
+const GROUND_BOTTOM_VH = 29;
+const SCENE_W = () => window.innerWidth;
+const VW = (pct) => (pct / 100) * SCENE_W();
+
+function tickBunnies() {
+  const now = Date.now();
+  bunnies.forEach(bun => {
+    if (bun.state === 'snared' || bun.state === 'freeing') return;
+
+    const wrap = bun.wrap;
+
+    // idle → decide to roam
+    if (bun.state === 'idle' && now > bun.idleTimer) {
+      // 60% roam, 40% seek berry
+      const freeBerriesNearby = strawberries.filter(s => !s.eaten);
+      if (freeBerriesNearby.length > 0 && Math.random() < 0.4) {
+        // pick a random berry
+        const berry = freeBerriesNearby[Math.floor(Math.random() * freeBerriesNearby.length)];
+        bun.strawberryTarget = berry;
+        bun.targetX = berry.x;
+        bun.state = 'seeking';
+        wrap.classList.remove('idle');
+        wrap.classList.add('free');
+      } else {
+        // roam to random x
+        bun.targetX = 5 + Math.random() * 88;
+        bun.state = 'roaming';
+        wrap.classList.remove('idle');
+        wrap.classList.add('free');
+      }
+    }
+
+    // face direction of travel
+    if (bun.state === 'roaming' || bun.state === 'seeking') {
+      const dx = bun.targetX - bun.x;
+      const newFacing = dx < -0.5;
+      if (newFacing !== bun.facingLeft) {
+        bun.facingLeft = newFacing;
+        wrap.classList.toggle('facing-left', bun.facingLeft);
+      }
+      // lerp toward target
+      bun.x += dx * 0.018;
+      wrap.style.left = bun.x + 'vw';
+
+      if (Math.abs(dx) < 1.5) {
+        if (bun.state === 'seeking' && bun.strawberryTarget && !bun.strawberryTarget.eaten) {
+          // start munching
+          bun.state = 'munching';
+          wrap.classList.remove('free');
+          wrap.classList.add('munching');
+          const target = bun.strawberryTarget;
+          setTimeout(() => {
+            eatStrawberry(target);
+            bun.strawberryTarget = null;
+            wrap.classList.remove('munching');
+            wrap.classList.add('idle');
+            bun.state = 'idle';
+            bun.idleTimer = now + 1000 + Math.random() * 3000;
+          }, 1800 + Math.random() * 600);
+        } else {
+          // arrived at roam target
+          bun.state = 'idle';
+          wrap.classList.remove('free');
+          wrap.classList.add('idle');
+          bun.idleTimer = now + 2000 + Math.random() * 4000;
+        }
+      }
+    }
+  });
+
+  rafId = requestAnimationFrame(tickBunnies);
+}
+
+// ── Task UI ───────────────────────────────────────────────────
+function renderTaskList() {
+  const list = document.getElementById('task-list');
+  list.innerHTML = '';
+  tasks.forEach(task => {
+    const li = document.createElement('li');
+    li.className = 'task-item' + (task.done ? ' done' : '');
+    li.innerHTML = `
+      <span class="task-status-icon">${task.done ? '🐰' : '🐾'}</span>
+      <span class="task-text">${escHtml(task.text)}</span>
+      ${!task.done ? `<button class="done-btn" data-id="${task.id}">Done!</button>` : ''}
+    `;
+    list.appendChild(li);
+  });
+
+  list.querySelectorAll('.done-btn').forEach(btn => {
+    btn.addEventListener('click', () => completeTask(btn.dataset.id));
+  });
+
+  const snared = tasks.filter(t => !t.done).length;
+  const free = tasks.filter(t => t.done).length;
+  document.getElementById('counter').textContent =
+    tasks.length === 0
+      ? 'Add at least 2 tasks to start!'
+      : `🐾 ${snared} snared  •  🐰 ${free} roaming free`;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function showNudge(msg) {
+  const n = document.getElementById('nudge');
+  n.textContent = msg;
+  setTimeout(() => { n.textContent = ''; }, 4000);
+}
+
+function addTask() {
+  const input = document.getElementById('task-input');
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = '';
+
+  const task = { id: genId(), text, done: false, createdAt: Date.now() };
+  tasks.push(task);
+  save();
+  renderTaskList();
+  buildBunny(task.id, task);
+}
+
+// ── UI hide / show ───────────────────────────────────────────
+let hideTimeout;
+function showUI() {
+  document.getElementById('ui').classList.remove('hidden');
+  document.getElementById('hide-btn').classList.remove('hidden');
+  uiVisible = true;
+  clearTimeout(hideTimeout);
+}
+function hideUI() {
+  document.getElementById('ui').classList.add('hidden');
+  document.getElementById('hide-btn').classList.add('hidden');
+  uiVisible = false;
+}
+
+document.addEventListener('mousemove', () => {
+  if (!uiVisible) showUI();
+});
+document.getElementById('hide-btn').addEventListener('click', hideUI);
+document.addEventListener('keydown', e => {
+  if (e.key === 'f' || e.key === 'F') {
+    uiVisible ? hideUI() : showUI();
+  }
+  if (e.key === 'Enter' && document.activeElement === document.getElementById('task-input')) {
+    addTask();
+  }
+});
+
+document.getElementById('add-btn').addEventListener('click', addTask);
+document.getElementById('task-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addTask();
+});
+
+// ── Page visibility pause ─────────────────────────────────────
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    cancelAnimationFrame(rafId);
+  } else {
+    rafId = requestAnimationFrame(tickBunnies);
+  }
+});
+
+// ── Boot ──────────────────────────────────────────────────────
+load();
+initClouds();
+initStrawberries();
+
+// rebuild bunnies from saved tasks
+tasks.forEach(task => {
+  const bun = buildBunny(task.id, task);
+  if (task.done) {
+    // already free — skip snare animation
+    clearInterval(bun.struggleInterval);
+    bun.state = 'idle';
+    bun.idleTimer = Date.now() + Math.random() * 2000;
+    bun.wrap.classList.remove('snared');
+    bun.wrap.classList.add('free');
+    // randomise start position
+    bun.x = 5 + Math.random() * 88;
+    bun.targetX = bun.x;
+    bun.wrap.style.left = bun.x + 'vw';
+  }
+});
+
+renderTaskList();
+rafId = requestAnimationFrame(tickBunnies);
+</script>
+</body>
+</html>
